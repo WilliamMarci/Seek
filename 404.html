@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Seek · routing</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #282c34;
+      --bg2: #21252b;
+      --surface: #2c313a;
+      --fg: #abb2bf;
+      --fg-strong: #d7dae0;
+      --muted: #7f848e;
+      --line: #3a404b;
+      --accent: #61afef;
+      --red: #e06c75;
+      --font-mono: "JetBrains Mono", "Noto Sans Mono CJK SC", "Sarasa Mono SC",
+        ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+        "PingFang SC", "Microsoft YaHei", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      display: grid;
+      min-height: 100vh;
+      margin: 0;
+      place-items: center;
+      padding: 24px;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(700px 300px at 50% 0%, rgba(97, 175, 239, .09), transparent 70%),
+        linear-gradient(rgba(171, 178, 191, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(171, 178, 191, .025) 1px, transparent 1px);
+      background-size: auto, 40px 40px, 40px 40px;
+      color: var(--fg);
+      font: 14px/1.7 var(--font-mono);
+    }
+    main {
+      width: min(100%, 620px);
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .32);
+    }
+    .kicker { margin: 0 0 8px; color: var(--accent); }
+    h1 { margin: 0 0 10px; font-size: 1rem; font-weight: 600; color: var(--fg-strong); }
+    p { margin: 0 0 10px; color: var(--muted); overflow-wrap: anywhere; }
+    .cursor { color: var(--accent); animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 0%, 48% { opacity: 1; } 49%, 100% { opacity: 0; } }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .links { margin-top: 14px; }
+    .links span { color: var(--line); }
+    .error h1 { color: var(--red); }
+    @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
+  </style>
+</head>
+<body>
+  <noscript>
+    <p><b>Lynx / 无 JavaScript：</b>路径跳转需要 JavaScript。请运行
+      <code>python3 lynx/server.py</code>，然后访问
+      <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a>；
+      或打开部署站点根目录的 <code>lynx.html</code>。</p>
+  </noscript>
+
+  <main id="card">
+    <p class="kicker">// 404 router</p>
+    <h1>redirecting<span class="cursor">_</span></h1>
+    <p id="message">正在解析链接搜索路径…</p>
+    <p class="links">
+      <a id="homeLink" href="/">home</a>
+      <span>·</span>
+      <a href="javascript:history.back()">back</a>
+    </p>
+  </main>
+  <script>
+    (function () {
+      var aliases = {
+        ai: "ai",
+        a: "ai",
+        direct: "direct",
+        web: "direct",
+        d: "direct",
+        search: "direct"
+      };
+      var path = location.pathname;
+      var segments = path.split("/").filter(Boolean);
+
+      function decode(value) {
+        try { return decodeURIComponent(value); } catch (error) { return value; }
+      }
+
+      function findRoute() {
+        for (var index = 0; index < segments.length; index++) {
+          var word = decode(segments[index]).toLowerCase();
+          if (word === "mode") {
+            var next = segments[index + 1]
+              ? decode(segments[index + 1]).toLowerCase() : "";
+            if (aliases[next]) {
+              return {mode: aliases[next], parts: segments.slice(index + 2), index: index};
+            }
+            return {mode: "direct", parts: segments.slice(index + 1), index: index};
+          }
+          if (aliases[word]) {
+            return {mode: aliases[word], parts: segments.slice(index + 1), index: index};
+          }
+        }
+        return null;
+      }
+
+      function guessHome() {
+        if (location.hostname.endsWith(".github.io") && segments.length > 1) {
+          return "/" + segments[0] + "/";
+        }
+        return "/";
+      }
+
+      var route = findRoute();
+      if (!route) {
+        document.getElementById("card").className = "error";
+        document.querySelector("h1").textContent = "404 not found";
+        document.getElementById("message").textContent = "没有找到可路由的搜索路径。";
+        document.getElementById("homeLink").href = guessHome();
+        return;
+      }
+
+      var base = "/" + segments.slice(0, route.index).join("/");
+      if (base !== "/") base += "/";
+      var query = route.parts.map(decode).join("/");
+      var target = base + "?mode=" + encodeURIComponent(route.mode)
+        + "&q=" + encodeURIComponent(query);
+
+      document.getElementById("message").textContent = "正在跳转到 " + target;
+      location.replace(target);
+    })();
+  </script>
+</body>
+</html>

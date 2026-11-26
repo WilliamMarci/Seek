@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Seek · Lynx text mode</title>
+</head>
+<body>
+  <h1>seek · Lynx text mode</h1>
+
+  <p>这是给 Lynx / w3m / links 等文本浏览器准备的静态入口页。它本身不调用 API。</p>
+  <p>GitHub Pages 只有静态文件，Lynx 不执行 JavaScript，纯 HTML 表单也无法给 DeepSeek 接口加认证头，所以真正搜索需要一个本地文本服务。</p>
+
+  <hr>
+
+  <h2>1. 启动本地文本服务</h2>
+  <p>在仓库根目录运行：</p>
+  <pre>export DEEPSEEK_API_KEY="your-key-here"
+python3 lynx/server.py</pre>
+
+  <p>如果没有设置环境变量，启动后在本地页面里输入 Key 也可以。Key 只保存在该 Python 进程的内存中。</p>
+  <p>本地页面：<a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a></p>
+  <p>本地用量：<a href="http://127.0.0.1:8787/usage">http://127.0.0.1:8787/usage</a></p>
+
+  <hr>
+
+  <h2>2. 直接搜索</h2>
+  <p>如果本地服务已经启动，下面的表单会把查询提交到 <code>http://127.0.0.1:8787/search</code>：</p>
+
+  <form method="get" action="http://127.0.0.1:8787/search" accept-charset="UTF-8">
+    <p>
+      query
+      <input type="text" name="q" size="56" maxlength="8000" autocomplete="off">
+    </p>
+    <p>
+      mode
+      <select name="mode">
+        <option value="direct">direct</option>
+        <option value="ai">ai</option>
+      </select>
+      direct count
+      <select name="count">
+        <option value="5">5</option>
+        <option value="10" selected>10</option>
+        <option value="20">20</option>
+      </select>
+      <input type="submit" value="search">
+    </p>
+  </form>
+
+  <p>如果本地服务不在 8787 端口，或者你想直接收藏搜索结果，请打开本地首页使用它自己的表单。</p>
+
+  <hr>
+
+  <h2>3. 直接 URL</h2>
+  <p>本地服务也支持与 Web 版相同的路径：</p>
+  <pre>http://127.0.0.1:8787/direct/关键词
+http://127.0.0.1:8787/ai/关键词
+http://127.0.0.1:8787/mode/关键词
+http://127.0.0.1:8787/mode/ai/关键词
+http://127.0.0.1:8787/search?q=关键词&amp;mode=direct</pre>
+
+  <p>默认端口是 8787。服务默认只绑定 <code>127.0.0.1</code>；不要把带 Key 的本地服务直接暴露到公网。</p>
+
+  <hr>
+
+  <p><a href="./">graphical web app</a> · <a href="http://127.0.0.1:8787/">local text service</a></p>
+</body>
+</html>

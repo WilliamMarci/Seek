@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="one-dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Seek — 极简双模式搜索。直接搜索网页，或让 DeepSeek AI 联网查证。无后端，Key 与用量只保存在本机。">
+  <meta name="theme-color" id="themeColor" content="#282c34">
+  <title>Seek · 极简双模式搜索</title>
+  <script>
+    (function () {
+      var themes = ["one-dark", "tokyo-night", "dracula", "nord", "gruvbox", "solarized-dark", "catppuccin", "github-light"];
+      var theme = "one-dark";
+      try {
+        var saved = localStorage.getItem("seek_theme_v2");
+        if (!saved) {
+          var legacy = localStorage.getItem("seek_theme");
+          if (legacy === "light") saved = "github-light";
+          else if (legacy) saved = "one-dark";
+        }
+        if (themes.indexOf(saved) >= 0) theme = saved;
+        var prefs = JSON.parse(localStorage.getItem("seek_preferences_v3") || "{}");
+        var fs = Number(prefs.fontSize);
+        if ([13, 14, 15, 16, 17].indexOf(fs) >= 0) document.documentElement.style.setProperty("--fs", fs + "px");
+      } catch (e) {}
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/600.css">
+  <link rel="stylesheet" href="./assets/style.css">
+  <!-- 固定版本；渲染后通过 DOMPurify 清理 HTML。 -->
+  <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+  <script defer src="./assets/app.js"></script>
+</head>
+<body>
+  <noscript>
+    <div class="noscript">
+      <p><b>Lynx / 无 JavaScript 模式</b></p>
+      <p>
+        图形界面需要 JavaScript。文本搜索请打开
+        <a href="./lynx.html">lynx.html</a>，按说明启动本地服务；或运行
+        <code>python3 lynx/server.py</code> 后访问
+        <a href="http://127.0.0.1:8787/">http://127.0.0.1:8787/</a>。
+      </p>
+    </div>
+  </noscript>
+
+  <a class="skip-link" href="#query">跳到搜索框</a>
+  <div class="progress" id="progress" hidden aria-hidden="true"></div>
+
+  <main class="shell" id="main">
+    <section class="hero" id="hero">
+      <a class="logo" href="./" id="homeLink" aria-label="Seek 首页">
+        <svg class="logo-icon" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M28 9H14a6 6 0 0 0 0 12h8a4 4 0 0 1 0 8H8" stroke="currentColor" stroke-width="3" stroke-linecap="square"/>
+          <path d="m25 5 5 4-5 4" stroke="currentColor" stroke-width="2.5"/>
+        </svg>
+        <span class="logo-name">seek</span>
+      </a>
+
+      <form id="form" class="search-form" novalidate>
+        <label class="sr-only" for="query">搜索内容</label>
+        <input id="query" name="q" type="text" placeholder="搜索网页…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" required>
+        <button id="submit" class="search-submit" type="submit" aria-label="搜索" title="搜索 (Enter)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.2"/>
+            <path d="m10.2 10.2 3.2 3.2"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="mode-switch" role="tablist" aria-label="搜索模式">
+        <button class="mode-tab is-active" id="modeDirect" data-mode="direct" type="button" role="tab" aria-selected="true">direct</button>
+        <span class="mode-divider" aria-hidden="true">/</span>
+        <button class="mode-tab" id="modeAI" data-mode="ai" type="button" role="tab" aria-selected="false" tabindex="-1">ai</button>
+      </div>
+
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="output" class="output" hidden>
+      <div id="meta" class="meta"></div>
+
+      <section id="answerBox" class="ai-summary" hidden>
+        <div class="ai-summary-label">AI 总结</div>
+        <div id="answerWrap" class="summary-wrap is-collapsed">
+          <div id="answer" class="markdown"></div>
+        </div>
+        <button id="answerToggle" class="summary-toggle" type="button" aria-expanded="false" hidden>展开全文</button>
+      </section>
+
+      <div class="sources-head" id="sourcesHead" hidden>
+        <span class="section-label" id="sourcesLabel">来源</span>
+        <span id="sourcesCount" class="dim"></span>
+      </div>
+      <ol id="results" class="results"></ol>
+    </section>
+  </main>
+
+  <button class="settings-trigger" id="settingsToggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="设置" title="设置 (Ctrl+,)">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10.64 3V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.75 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 20.12 9v.09A1.7 1.7 0 0 0 21.67 10.2H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.8z"/>
+    </svg>
+  </button>
+
+  <div id="overlay" class="overlay" hidden></div>
+  <aside id="settingsPanel" class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1" hidden>
+    <div class="panel-top">
+      <div>
+        <p class="panel-kicker">// control panel</p>
+        <h2 id="settingsTitle">settings</h2>
+      </div>
+      <button id="closeSettings" class="btn btn-ghost btn-small" type="button" aria-label="关闭设置">
+        close <kbd>esc</kbd>
+      </button>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="setting-group" id="apiGroup">
+        <div class="group-head">
+          <h3>api key</h3>
+          <span class="badge" id="keyStateBadge">local only</span>
+        </div>
+        <p class="note">Key 只保存在当前浏览器，并由浏览器直接发送至 <code>api.deepseek.com</code>。本站没有后端，不会上传或收集 Key、查询内容与用量。</p>
+        <form id="keyForm" novalidate autocomplete="off">
+          <label class="field" for="key">DeepSeek API Key</label>
+          <div class="input-row">
+            <input id="key" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="输入 API Key">
+            <button id="revealKey" class="btn btn-ghost" type="button">show</button>
+          </div>
+          <label class="check" for="remember"><input id="remember" type="checkbox"><span>在此浏览器记住 Key（明文 localStorage）</span></label>
+          <div class="actions">
+            <button id="save" class="btn btn-primary" type="submit">save key</button>
+            <span id="keyHint" class="field-note">未设置</span>
+          </div>
+        </form>
+        <p class="note">使用 <code>*.github.io</code> 时，localStorage 按源共享；同用户的其他项目页与本站同源。若不确定，请不要勾选记住。</p>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head">
+          <h3>usage</h3>
+          <span class="badge">this device</span>
+        </div>
+        <div class="usage-grid">
+          <div class="usage-cell"><span class="usage-label">direct requests</span><strong class="usage-value" id="usageDirect">0</strong></div>
+          <div class="usage-cell"><span class="usage-label">ai requests</span><strong class="usage-value" id="usageAI">0</strong></div>
+          <div class="usage-cell"><span class="usage-label">input tokens</span><strong class="usage-value" id="usageInput">0</strong></div>
+          <div class="usage-cell"><span class="usage-label">output tokens</span><strong class="usage-value" id="usageOutput">0</strong></div>
+          <div class="usage-cell"><span class="usage-label">cache tokens</span><strong class="usage-value" id="usageCache">0</strong></div>
+          <div class="usage-cell" title="按 $0.75 / 1,000 次直接搜索估算"><span class="usage-label">direct est.</span><strong class="usage-value" id="usageCost">$0.0000</strong></div>
+        </div>
+        <p class="note" id="usagePeriod">尚未发生 API 请求。</p>
+        <p class="note">只统计成功返回的请求，保存在本机浏览器。超时、中止或服务端已执行但未返回的请求可能产生费用，但无法在这里统计；AI 费用以官方账单为准。</p>
+        <div class="actions">
+          <button id="resetUsage" class="btn btn-ghost" type="button">reset usage</button>
+        </div>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>appearance</h3></div>
+        <div class="theme-grid" id="themeGrid" role="group" aria-label="配色主题"></div>
+        <label class="setting-row" for="fontSize"><span>统一字号</span>
+          <select id="fontSize" class="select">
+            <option value="13">13 px</option>
+            <option value="14">14 px</option>
+            <option value="15">15 px</option>
+            <option value="16">16 px</option>
+            <option value="17">17 px</option>
+          </select>
+        </label>
+        <p class="note">界面、结果与 Markdown 使用同一字号，仅通过字重、颜色和间距区分层级。</p>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>search</h3></div>
+        <label class="setting-row" for="count"><span>直接搜索结果数</span>
+          <select id="count" class="select"><option value="5">5 条</option><option value="10" selected>10 条</option><option value="20">20 条</option></select>
+        </label>
+        <label class="setting-row" for="thinking"><span>AI 深度思考</span><input id="thinking" type="checkbox"></label>
+        <label class="setting-row" for="useCache"><span>本地结果缓存 · 30 分钟</span><input id="useCache" type="checkbox" checked></label>
+        <p class="note">结果缓存也保存在本地。实时查询建议强制刷新，公共设备不建议缓存敏感内容。</p>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>link search</h3><span class="badge">path route</span></div>
+        <p class="note">把下面的模板添加为浏览器自定义搜索引擎，<code>%s</code> 会替换为搜索词。路径会由 <code>404.html</code> 接管并跳转到应用；<code>/mode/%s</code> 是对应的 direct 别名。</p>
+        <div class="link-template">
+          <span class="link-mode">direct</span>
+          <code id="linkDirect">…/direct/%s</code>
+          <button class="btn btn-ghost btn-small copy-btn" data-copy-target="linkDirect" type="button">copy</button>
+        </div>
+        <div class="link-template">
+          <span class="link-mode">ai</span>
+          <code id="linkAI">…/ai/%s</code>
+          <button class="btn btn-ghost btn-small copy-btn" data-copy-target="linkAI" type="button">copy</button>
+        </div>
+        <div class="link-template">
+          <span class="link-mode">mode</span>
+          <code id="linkMode">…/mode/%s</code>
+          <button class="btn btn-ghost btn-small copy-btn" data-copy-target="linkMode" type="button">copy</button>
+        </div>
+        <p class="note">也支持 <code>/mode/ai/%s</code>、<code>?mode=ai&amp;q=关键词</code>、<code>#/ai/关键词</code>。路径与查询参数会自动运行；hash 路由只会填入搜索框，需手动按 Enter。</p>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>session</h3></div>
+        <div class="actions">
+          <button id="refresh" class="btn" type="button">refresh current</button>
+          <button id="stop" class="btn" type="button" disabled>stop</button>
+          <button id="clear" class="btn btn-danger" type="button">clear local data</button>
+        </div>
+        <p id="settingsStatus" class="field-note" role="status" aria-live="polite"></p>
+        <details class="debug">
+          <summary>// last request</summary>
+          <pre id="debugText">暂无请求。</pre>
+        </details>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>shortcuts</h3></div>
+        <dl class="shortcut-list">
+          <div><dt><kbd>ctrl</kbd> <kbd>k</kbd></dt><dd>聚焦搜索框</dd></div>
+          <div><dt><kbd>/</kbd></dt><dd>聚焦搜索框（不在输入状态）</dd></div>
+          <div><dt><kbd>alt</kbd> <kbd>1</kbd> / <kbd>2</kbd></dt><dd>切换 direct / ai</dd></div>
+          <div><dt><kbd>ctrl</kbd> <kbd>,</kbd></dt><dd>打开设置</dd></div>
+          <div><dt><kbd>esc</kbd></dt><dd>关闭设置</dd></div>
+        </dl>
+      </section>
+
+      <section class="setting-group">
+        <div class="group-head"><h3>about</h3></div>
+        <p class="note">直接搜索：不消耗模型 Token，按成功请求收费，目前 $0.75 / 1,000 次。<br>AI 联网：搜索工具不单独收费，模型输入、输出及回填上下文按 Token 收费。是否搜索由模型决定。</p>
+        <p class="note">Key 仅用于请求 api.deepseek.com。Markdown 库与字体从 jsDelivr 加载；远程图片不自动展示。若官方接口不允许当前来源，需要自己的后端代理，静态页面无法绕过 CORS。
+          <a href="https://api-docs.deepseek.com/quick_start/pricing/" target="_blank" rel="noopener noreferrer">官方价格</a>
+        </p>
+      </section>
+    </div>
+  </aside>
+
+</body>
+</html>
