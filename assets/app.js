@@ -3,7 +3,7 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  const SETTINGS_KEY = "ds_search_settings_v1";
+  const LEGACY_SETTINGS_KEY = "ds_search_settings_v1";
   const CACHE_KEY = "ds_dual_search_cache_v2";
   const PREFS_KEY = "seek_preferences_v3";
   const USAGE_KEY = "seek_usage_v1";
@@ -32,6 +32,12 @@
     d: "direct",
     search: "direct"
   };
+
+  // Namespace key storage by deployment path, so another Seek instance
+  // under the same GitHub Pages origin does not reuse this site's key.
+  const SITE_NS = encodeURIComponent(siteBase());
+  const SETTINGS_KEY = "seek:" + SITE_NS + ":settings_v2";
+  const SESSION_KEY = "seek:" + SITE_NS + ":session_key_v1";
 
   const FOCUSABLE = [
     "button:not(:disabled)",
@@ -80,6 +86,41 @@
     } catch {
       storageUnavailable = true;
       return false;
+    }
+  }
+
+  function removeStore(name) {
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      storageUnavailable = true;
+    }
+  }
+
+  function readSessionKey() {
+    try {
+      return sessionStorage.getItem(SESSION_KEY) || "";
+    } catch {
+      storageUnavailable = true;
+      return "";
+    }
+  }
+
+  function writeSessionKey(value) {
+    try {
+      sessionStorage.setItem(SESSION_KEY, value);
+      return true;
+    } catch {
+      storageUnavailable = true;
+      return false;
+    }
+  }
+
+  function clearSessionKey() {
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      storageUnavailable = true;
     }
   }
 
@@ -292,30 +333,70 @@
   function updateKeyBadge() {
     const value = $("key").value.trim();
     const remembered = $("remember").checked;
-    const state = value ? (remembered ? "ready" : "session") : "missing";
+    let persisted = "";
+
+    if (value) {
+      const local = readStore(SETTINGS_KEY, null);
+      if (local && typeof local === "object" && local.key === value && local.remember) {
+        persisted = "local";
+      } else if (!remembered && readSessionKey() === value) {
+        persisted = "session";
+      }
+      if (!persisted) {
+        const legacy = readStore(LEGACY_SETTINGS_KEY, null);
+        if (legacy && typeof legacy === "object" && legacy.key === value) persisted = "local";
+      }
+    }
+
+    let state = "missing";
+    if (value) {
+      if (persisted === "local" && remembered) state = "ready";
+      else if (persisted === "session") state = "session";
+      else state = "unsaved";
+    }
 
     const badge = $("keyStateBadge");
-    badge.textContent = state === "ready" ? "saved locally" : state === "session" ? "session only" : "not set";
-    badge.className = "badge" + (state === "ready" ? " green" : state === "session" ? " yellow" : "");
+    badge.textContent = state === "ready" ? "saved locally"
+      : state === "session" ? "session only"
+        : state === "unsaved" ? "not saved" : "not set";
+    badge.className = "badge" + (
+      state === "ready" ? " green"
+        : state === "session" || state === "unsaved" ? " yellow" : ""
+    );
     $("keyHint").textContent = state === "ready"
-      ? "已保存在此浏览器"
-      : state === "session" ? "仅当前页面使用" : "未设置";
+      ? "已保存到此站点"
+      : state === "session" ? "仅当前标签页有效"
+        : state === "unsaved" ? "点击 save key 保存" : "未设置";
   }
 
   function saveKey(quiet = false) {
     const value = $("key").value.trim();
     const remember = $("remember").checked;
-    const saved = writeStore(SETTINGS_KEY, {
-      key: remember ? value : "",
-      remember
-    });
+    let saved = true;
+
+    if (!value) {
+      removeStore(SETTINGS_KEY);
+      removeStore(LEGACY_SETTINGS_KEY);
+      clearSessionKey();
+    } else if (remember) {
+      saved = writeStore(SETTINGS_KEY, {key: value, remember: true});
+      if (saved) {
+        removeStore(LEGACY_SETTINGS_KEY);
+        clearSessionKey();
+      }
+    } else {
+      saved = writeSessionKey(value);
+      removeStore(SETTINGS_KEY);
+      removeStore(LEGACY_SETTINGS_KEY);
+    }
+
     updateKeyBadge();
     if (!quiet) {
       settingsMessage(saved
-        ? (remember && value ? "Key 已保存在此浏览器。"
-          : value ? "未记住 Key；仅当前页面可用。"
-          : "未设置 Key。")
-        : "Key 无法写入 localStorage，但仍可在当前页面使用。");
+        ? (!value ? "未设置 Key。"
+          : remember ? "Key 已保存到此站点的 localStorage。"
+            : "Key 仅在当前标签页有效；关闭标签页后清除。")
+        : "无法写入浏览器存储，但仍可在当前页面使用。");
     }
     return saved;
   }
@@ -355,13 +436,34 @@
   }
 
   function loadKey() {
-    const settings = readStore(SETTINGS_KEY, {});
-    if (settings && typeof settings === "object") {
-      if (typeof settings.key === "string" && settings.key) {
-        $("key").value = settings.key;
+    let stored = readStore(SETTINGS_KEY, null);
+    const hasSiteKey = Boolean(
+      stored && typeof stored === "object" && typeof stored.key === "string" && stored.key
+    );
+
+    // Migrate the old origin-wide key to this site's namespaced key.
+    if (!hasSiteKey) {
+      const legacy = readStore(LEGACY_SETTINGS_KEY, null);
+      if (legacy && typeof legacy === "object" && typeof legacy.key === "string" && legacy.key) {
+        stored = {key: legacy.key, remember: true};
+        if (writeStore(SETTINGS_KEY, stored)) {
+          removeStore(LEGACY_SETTINGS_KEY);
+        }
+      }
+    }
+
+    if (stored && typeof stored === "object" && typeof stored.key === "string" && stored.key) {
+      $("key").value = stored.key;
+      $("remember").checked = true;
+      if (hasSiteKey) removeStore(LEGACY_SETTINGS_KEY);
+      clearSessionKey();
+    } else {
+      const session = readSessionKey();
+      if (session) {
+        $("key").value = session;
+        $("remember").checked = false;
+      } else {
         $("remember").checked = true;
-      } else if (typeof settings.remember === "boolean") {
-        $("remember").checked = settings.remember;
       }
     }
     updateKeyBadge();
@@ -1184,7 +1286,7 @@
     $("revealKey").textContent = "show";
     $("revealKey").setAttribute("aria-pressed", "false");
     $("query").value = "";
-    $("remember").checked = false;
+    $("remember").checked = true;
     $("thinking").checked = false;
     $("useCache").checked = true;
     $("count").value = "10";
@@ -1200,8 +1302,10 @@
     setStatus("");
     document.title = "Seek · 极简双模式搜索";
     try {
-      [SETTINGS_KEY, CACHE_KEY, PREFS_KEY, USAGE_KEY, THEME_KEY, LEGACY_THEME_KEY, "ds_search_results_v1"]
+      [SETTINGS_KEY, LEGACY_SETTINGS_KEY, CACHE_KEY, PREFS_KEY, USAGE_KEY,
+        THEME_KEY, LEGACY_THEME_KEY, "ds_search_results_v1"]
         .forEach(name => localStorage.removeItem(name));
+      clearSessionKey();
       history.replaceState(null, "", siteBase());
       settingsMessage("本地数据已清除。");
     } catch {

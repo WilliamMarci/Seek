@@ -31,11 +31,11 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/400.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/500.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.2.5/600.css">
-  <link rel="stylesheet" href="./assets/style.css">
+  <link rel="stylesheet" href="./assets/style.css?v=3">
   <!-- 固定版本；渲染后通过 DOMPurify 清理 HTML。 -->
   <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
-  <script defer src="./assets/app.js"></script>
+  <script defer src="./assets/app.js?v=3"></script>
 </head>
 <body>
   <noscript>
@@ -125,7 +125,7 @@
       <section class="setting-group" id="apiGroup">
         <div class="group-head">
           <h3>api key</h3>
-          <span class="badge" id="keyStateBadge">local only</span>
+          <span class="badge" id="keyStateBadge">not set</span>
         </div>
         <p class="note">Key 只保存在当前浏览器，并由浏览器直接发送至 <code>api.deepseek.com</code>。本站没有后端，不会上传或收集 Key、查询内容与用量。</p>
         <form id="keyForm" novalidate autocomplete="off">
@@ -134,13 +134,14 @@
             <input id="key" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="输入 API Key">
             <button id="revealKey" class="btn btn-ghost" type="button">show</button>
           </div>
-          <label class="check" for="remember"><input id="remember" type="checkbox"><span>在此浏览器记住 Key（明文 localStorage）</span></label>
+          <label class="check" for="remember"><input id="remember" type="checkbox" checked><span>在此站点记住 Key；不勾选则仅当前标签页</span></label>
           <div class="actions">
             <button id="save" class="btn btn-primary" type="submit">save key</button>
             <span id="keyHint" class="field-note">未设置</span>
           </div>
         </form>
-        <p class="note">使用 <code>*.github.io</code> 时，localStorage 按源共享；同用户的其他项目页与本站同源。若不确定，请不要勾选记住。</p>
+        <p class="note">勾选时以明文保存在本站点的 localStorage；不勾选时保存在 sessionStorage，刷新仍在，关闭标签页后清除。如果记住后刷新仍丢失，请检查无痕模式、站点数据清理或是否换了域名。</p>
+        <p class="note">Key 的存储键已按站点路径命名，其他 Seek 部署不会共用。但 GitHub Pages 的同源边界仍是 <code>*.github.io</code>，同用户的其他项目理论上可读取浏览器存储；需要绝对隔离请使用自定义域名。</p>
       </section>
 
       <section class="setting-group">
